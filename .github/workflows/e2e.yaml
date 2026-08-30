@@ -29,20 +29,26 @@ jobs:
           cache: true
 
       - name: Bring the platform up
-        run: docker compose up --build --detach ceph gateway compactor scorer
+        run: docker compose up --build --detach --wait --wait-timeout 600 ceph gateway compactor scorer
 
-      - name: Wait for the object gateway
+      - name: Wait for every service to report ready
         run: |
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent http://localhost:8000 > /dev/null; then
-              echo "the object gateway answered on attempt $attempt"
-              exit 0
-            fi
-            sleep 5
+          for name in "gateway 8081" "scorer 8083" "compactor 8082"; do
+            set -- $name
+            for attempt in $(seq 1 60); do
+              if curl --fail --silent "http://localhost:$2/healthz" > /dev/null; then
+                echo "$1 answered on attempt $attempt"
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "$1 never came up"
+                docker compose ps
+                docker compose logs "$1" | tail -80
+                exit 1
+              fi
+              sleep 5
+            done
           done
-          echo "the object gateway never came up"
-          docker compose logs ceph | tail -50
-          exit 1
 
       - name: Run the end to end suite
         run: go test -tags e2e -count=1 -timeout 15m ./test/e2e/...
@@ -50,9 +56,11 @@ jobs:
       - name: Run the durability suite
         run: go test -tags chaos -count=1 -timeout 20m ./test/chaos/...
 
-      - name: Collect logs when something failed
+      - name: Collect state when something failed
         if: failure()
-        run: docker compose logs --tail 200
+        run: |
+          docker compose ps --all
+          docker compose logs --tail 200
 
       - name: Tear down
         if: always()

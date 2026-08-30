@@ -16,17 +16,18 @@ services:
     ports:
       - "8000:8080"
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080"]
+      test: ["CMD-SHELL", "radosgw-admin bucket stats --bucket=pitstop >/dev/null 2>&1"]
       interval: 5s
-      timeout: 3s
-      retries: 40
-      start_period: 60s
+      timeout: 10s
+      retries: 60
+      start_period: 90s
 
   gateway:
     build:
       context: .
       args:
         SERVICE: gateway
+    restart: unless-stopped
     depends_on:
       ceph:
         condition: service_healthy
@@ -47,6 +48,7 @@ services:
       context: .
       args:
         SERVICE: compactor
+    restart: unless-stopped
     depends_on:
       ceph:
         condition: service_healthy
@@ -62,6 +64,7 @@ services:
       context: .
       args:
         SERVICE: scorer
+    restart: unless-stopped
     depends_on:
       ceph:
         condition: service_healthy
@@ -77,6 +80,7 @@ services:
       context: .
       args:
         SERVICE: simulator
+    restart: unless-stopped
     depends_on:
       - gateway
     environment:
