@@ -1,0 +1,12 @@
+[storage]
+storage-01 ansible_host=10.42.3.11
+storage-02 ansible_host=10.42.4.11
+storage-03 ansible_host=10.42.5.11
+storage-04 ansible_host=10.42.3.12
+storage-05 ansible_host=10.42.4.12
+storage-06 ansible_host=10.42.5.12
+storage-07 ansible_host=10.42.3.13
+storage-08 ansible_host=10.42.4.13
+
+[storage:vars]
+ansible_user=ubuntu

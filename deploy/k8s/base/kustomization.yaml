@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pitstop
+resources:
+  - namespace.yaml
+  - ceph-pools.yaml
+  - gateway.yaml
+  - compactor.yaml
+  - scorer.yaml
+  - training-cronjob.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: object-store
+    literals:
+      - PITSTOP_OBJECT_STORE_ENDPOINT=http://rook-ceph-rgw-telemetry.rook-ceph.svc:80
+      - PITSTOP_OBJECT_STORE_REGION=us-east-1
+      - PITSTOP_OBJECT_STORE_BUCKET=pitstop
+      - PITSTOP_OBJECT_STORE_USE_PATH_STYLE=true
+      - PITSTOP_LOG_LEVEL=info
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/part-of: pitstop

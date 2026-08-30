@@ -1,0 +1,51 @@
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata:
+  name: pitstop
+  namespace: rook-ceph
+spec:
+  cephVersion:
+    image: quay.io/ceph/ceph:v19.2.1
+  dataDirHostPath: /var/lib/rook
+  mon:
+    count: 3
+    allowMultiplePerNode: false
+  mgr:
+    count: 2
+  dashboard:
+    enabled: true
+    ssl: true
+  network:
+    provider: host
+    connections:
+      requireMsgr2: true
+  storage:
+    useAllNodes: false
+    useAllDevices: false
+    nodes:
+      - name: storage-01
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-02
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-03
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-04
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-05
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-06
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-07
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+      - name: storage-08
+        devices: [{name: nvme0n1}, {name: nvme1n1}, {name: nvme2n1}, {name: nvme3n1}]
+  disruptionManagement:
+    managePodBudgets: true
+    osdMaintenanceTimeout: 30
+  resources:
+    mon:
+      requests: {cpu: "2", memory: 4Gi}
+    mgr:
+      requests: {cpu: "1", memory: 2Gi}
+    osd:
+      requests: {cpu: "2", memory: 8Gi}

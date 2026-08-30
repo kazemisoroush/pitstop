@@ -1,0 +1,67 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errorlint
+    - forbidigo
+    - gocritic
+    - goconst
+    - nilerr
+    - noctx
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+    - unconvert
+    - unparam
+    - wrapcheck
+
+  settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^\w+\.New$'
+          pkg: '^github\.com/kazemisoroush/'
+          msg: "Constructors must be named explicitly, not a bare New."
+
+    revive:
+      rules:
+        - name: var-naming
+        - name: exported
+        - name: indent-error-flow
+        - name: error-strings
+        - name: error-return
+
+    wrapcheck:
+      ignore-sigs:
+        - .Errorf(
+        - errors.Join(
+        - errors.New(
+
+    goconst:
+      min-len: 3
+      min-occurrences: 4
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - wrapcheck
+          - goconst
+          - noctx
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/kazemisoroush/pitstop

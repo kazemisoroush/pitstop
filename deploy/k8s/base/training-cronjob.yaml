@@ -1,0 +1,47 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: training
+  namespace: pitstop
+  labels:
+    app.kubernetes.io/name: training
+    app.kubernetes.io/part-of: pitstop
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: training
+              image: ghcr.io/kazemisoroush/pitstop-training:latest
+              envFrom:
+                - configMapRef:
+                    name: object-store
+                - secretRef:
+                    name: object-store-credentials
+              env:
+                - name: PITSTOP_TRAINING_PROMOTE
+                  value: "false"
+              resources:
+                requests:
+                  cpu: "2"
+                  memory: 4Gi
+                limits:
+                  memory: 16Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]

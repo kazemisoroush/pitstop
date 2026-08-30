@@ -1,0 +1,100 @@
+- name: Prepare storage nodes for Ceph
+  hosts: storage
+  become: true
+  vars:
+    jumbo_frame_mtu: 9000
+    cluster_interface: ens5
+    minimum_free_disk_percent: 15
+
+  tasks:
+    - name: Fail early when the node has no NVMe devices to give Ceph
+      ansible.builtin.assert:
+        that: ansible_devices.keys() | select('match', '^nvme') | list | length > 0
+        fail_msg: >-
+          This node has no NVMe devices. Ceph would come up with no OSDs
+          and every placement group would stay undersized.
+
+    - name: Turn swap off, because an OSD that swaps looks dead to the monitors
+      ansible.builtin.command: swapoff --all
+      changed_when: false
+
+    - name: Keep swap off across reboots
+      ansible.posix.mount:
+        path: none
+        fstype: swap
+        state: absent
+
+    - name: Raise the file handle and process limits an OSD needs
+      ansible.builtin.copy:
+        dest: /etc/security/limits.d/99-ceph.conf
+        mode: "0644"
+        content: |
+          * soft nofile 1048576
+          * hard nofile 1048576
+          * soft nproc  unlimited
+          * hard nproc  unlimited
+
+    - name: Apply the kernel settings a busy storage node needs
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/99-pitstop.conf
+        reload: true
+      loop:
+        - {name: vm.swappiness, value: "0"}
+        - {name: vm.min_free_kbytes, value: "4194304"}
+        - {name: kernel.pid_max, value: "4194304"}
+        - {name: fs.aio-max-nr, value: "1048576"}
+        - {name: net.core.rmem_max, value: "268435456"}
+        - {name: net.core.wmem_max, value: "268435456"}
+        - {name: net.ipv4.tcp_rmem, value: "4096 87380 268435456"}
+        - {name: net.ipv4.tcp_wmem, value: "4096 65536 268435456"}
+        - {name: net.core.netdev_max_backlog, value: "250000"}
+
+    - name: Give the cluster network jumbo frames
+      ansible.builtin.command: "ip link set dev {{ cluster_interface }} mtu {{ jumbo_frame_mtu }}"
+      register: mtu_result
+      changed_when: mtu_result.rc == 0
+      failed_when: mtu_result.rc != 0
+
+    - name: Use the none scheduler on NVMe, because the drive reorders better than the kernel does
+      ansible.builtin.copy:
+        dest: /etc/udev/rules.d/60-nvme-scheduler.rules
+        mode: "0644"
+        content: |
+          ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"
+          ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/nr_requests}="1024"
+          ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/read_ahead_kb}="0"
+      notify: Reload udev rules
+
+    - name: Install the tools an operator needs at three in the morning
+      ansible.builtin.apt:
+        name:
+          - chrony
+          - nvme-cli
+          - smartmontools
+          - sysstat
+          - lvm2
+        state: present
+        update_cache: true
+
+    - name: Keep the clocks in step, because monitors drop out of quorum when they drift
+      ansible.builtin.service:
+        name: chrony
+        state: started
+        enabled: true
+
+    - name: Warn when a node is already close to full
+      ansible.builtin.assert:
+        that: >-
+          (ansible_mounts | selectattr('mount', 'equalto', '/') | first).size_available
+          > (ansible_mounts | selectattr('mount', 'equalto', '/') | first).size_total
+          * (minimum_free_disk_percent / 100)
+        fail_msg: >-
+          The root filesystem is over {{ 100 - minimum_free_disk_percent }} percent full.
+          A full storage node takes its OSDs down and starts a recovery storm.
+
+  handlers:
+    - name: Reload udev rules
+      ansible.builtin.command: udevadm control --reload-rules
+      changed_when: true

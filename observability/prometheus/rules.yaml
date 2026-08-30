@@ -1,0 +1,85 @@
+groups:
+  - name: pitstop-service-objectives
+    interval: 30s
+    rules:
+      - record: pitstop:ingest_availability:ratio_rate5m
+        expr: |
+          sum(rate(pitstop_http_requests_total{route="POST /v1/telemetry", status=~"2.."}[5m]))
+          /
+          clamp_min(sum(rate(pitstop_http_requests_total{route="POST /v1/telemetry"}[5m])), 0.001)
+
+      - record: pitstop:ingest_latency_p99:seconds
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le) (rate(pitstop_http_request_duration_seconds_bucket{route="POST /v1/telemetry"}[5m]))
+          )
+
+      - record: pitstop:shard_freshness_p95:seconds
+        expr: quantile(0.95, pitstop_partition_freshness_seconds)
+
+  - name: pitstop-alerts
+    rules:
+      - alert: IngestAvailabilityBelowObjective
+        expr: pitstop:ingest_availability:ratio_rate5m < 0.995
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: Devices are being turned away at ingest.
+          description: >-
+            Less than 99.5 percent of telemetry uploads are succeeding. Devices buffer
+            for a while and then drop readings, and dropped readings never come back.
+          runbook: RUNBOOK.md#ingest-is-rejecting-uploads
+
+      - alert: ShardFreshnessBehind
+        expr: pitstop:shard_freshness_p95:seconds > 3600
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Compaction has fallen behind the ingest rate.
+          description: >-
+            The newest shard in the slowest partition is over an hour old. Training reads
+            shards, not raw uploads, so the model is training on stale history.
+          runbook: RUNBOOK.md#compaction-has-fallen-behind
+
+      - alert: RawObjectBacklogGrowing
+        expr: |
+          sum(rate(pitstop_readings_accepted_total[30m]))
+          >
+          sum(rate(pitstop_shard_readings_written_total[30m])) * 1.2
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Readings are arriving faster than compaction folds them away.
+          description: >-
+            The small object count in the raw zone will keep climbing. Ceph slows down
+            long before it runs out of space when a bucket holds tens of millions of
+            small objects.
+          runbook: RUNBOOK.md#compaction-has-fallen-behind
+
+      - alert: NoModelPromoted
+        expr: sum(pitstop_model_version_info) < 1
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: The scorer is serving no model.
+          description: >-
+            Every scoring request is returning 503. Either training has never succeeded
+            or the promoted version failed validation on load.
+          runbook: RUNBOOK.md#the-scorer-has-no-model
+
+      - alert: CompactionFailing
+        expr: increase(pitstop_compaction_runs_total{outcome="failed"}[1h]) > 3
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: Compaction passes keep failing.
+          description: >-
+            More than three passes failed in the last hour. Raw uploads are piling up
+            and nothing is being folded into shards.
+          runbook: RUNBOOK.md#compaction-has-fallen-behind
