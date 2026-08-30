@@ -1,0 +1,21 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "curl-auth-header"
+
+  [rules.allowlist]
+  description = """
+  The local development key is a fixed value in compose.yaml so the quick start
+  in the README works with no setup. It grants access to a single node Ceph
+  running on the developer's own machine and is never a credential anywhere else.
+  """
+  regexTarget = "line"
+  regexes = ['local-development-key']
+
+[allowlist]
+description = "Example files that exist to be copied and filled in."
+paths = [
+  '''deploy/terraform/terraform\.tfvars\.example''',
+  '''deploy/ansible/inventory\.ini\.example''',
+]
