@@ -1,0 +1,27 @@
+name: Change
+description: A change to how the platform behaves.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The proposal
+      description: What you want instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: blast-radius
+    attributes:
+      label: Does this touch storage layout or a Ceph pool?
+      options:
+        - "No"
+        - "Yes, and the migration path is described above"
+    validations:
+      required: true
