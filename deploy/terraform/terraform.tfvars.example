@@ -1,0 +1,6 @@
+environment                        = "production"
+region                             = "ap-southeast-2"
+storage_node_count                 = 8
+storage_instance_type              = "i4i.4xlarge"
+allowed_administration_cidr_blocks = ["203.0.113.0/24"]
+ssh_public_key                     = "ssh-ed25519 AAAA... replace-with-your-own-key"
